@@ -16,6 +16,8 @@ Predicts the selling price of a used car using features such as manufacturing ye
 
 **Evaluation:** R² = 0.6984, MAE = 133,415.52, MSE = 66,147,620,737.26, RMSE = 257,191.80.
 For reference, always predicting the average training price gives MAE = 275,313.48 and R² ≈ 0.00, so the model halves the typical error.
+`owner` is encoded as an ordered number (first owner 1, fourth or above 4). The notebook tests the categorical alternative on the same split and reports both: ordinal R² 0.6984, categorical R² 0.6872, so the ordinal version ships.
+
 R² is a regression metric, not classification accuracy.
 
 ### 02 — Airline Passenger Satisfaction
@@ -25,13 +27,14 @@ Classifies passengers as `satisfied` or `neutral or dissatisfied` using passenge
 
 ## How the models are built
 
-Both notebooks use a scikit-learn `Pipeline` with a `ColumnTransformer`:
+Two kinds of steps, deliberately kept apart:
 
-- the train/test split happens **before** any preprocessing, so nothing is learned from the test rows;
-- missing values are filled with statistics from the training rows only (median for numeric columns, most frequent value for categorical ones);
-- categorical columns are one-hot encoded with `handle_unknown="ignore"`;
-- numeric columns are standardized with a scaler fitted on the training rows;
-- the random seed is fixed at 42, so a rerun reproduces the same numbers.
+- **Deterministic feature engineering runs before the split.** Extracting the brand from the car name, parsing unit columns such as `23.4 kmpl` into numbers, dropping unused columns, and mapping `owner` to an ordered number are fixed transformations of one row. They use no statistics from other rows, so they cannot leak anything from test to training.
+- **Data-learned preprocessing is fitted only on the training rows, inside a scikit-learn `Pipeline`.** Median and most-frequent imputation, one-hot encoding with `handle_unknown="ignore"`, and standardisation are all learned from `X_train` and then applied unchanged to `X_test`. The test rows never influence those values.
+
+The split therefore sits after the deterministic feature work and before every learned step, and the random seed is fixed at 42 so a rerun reproduces the same numbers.
+
+Brand extraction matches known multi-word makes (`Land Rover`, `Ashok Leyland`, and others) against the start of the car name instead of blindly taking the first word, which would misread those rows.
 
 ## Tech stack
 
@@ -68,7 +71,7 @@ Machine-Learning-Projects/
 
 Every metric quoted above comes from the executed notebook in this repository: the notebooks are committed with their outputs, so the charts and result tables render on GitHub without running anything.
 
-The used-car notebook previously filled missing values before splitting the data, which leaked test-set information into training. That is fixed: preprocessing now lives inside the pipeline and is fitted on the training rows only. The effect on this dataset was small, because only about 3% of the rows have missing measurements, and the metrics above are the corrected ones.
+The used-car notebook previously filled missing values before splitting the data, which leaked test-set information into training. That is fixed: the learned preprocessing now lives inside the pipeline and is fitted on the training rows only, while the deterministic feature work that needs no statistics still runs before the split. The effect on this dataset was small, because only about 3% of the rows have missing measurements, and the metrics above are the corrected ones.
 
 Datasets are not committed; `.gitignore` excludes `*.csv` so a local copy can never be pushed by accident.
 
